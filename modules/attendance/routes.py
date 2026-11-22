@@ -439,6 +439,7 @@ def list_batches():
         
         cur.execute(query, params)
         batches = cur.fetchall()
+        syllabus_progress = batch_syllabus_progress(conn, current_inst, [batch['id'] for batch in batches])
         
         # Get all branches for filter dropdown
         if user['can_view_all_branches']:
@@ -472,6 +473,7 @@ def list_batches():
         return render_template(
             'attendance/batch_list.html',
             batches=batches,
+            syllabus_progress=syllabus_progress,
             branches=branches,
             status_filter=status_filter,
             branch_filter=branch_filter,

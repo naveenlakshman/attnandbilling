@@ -2,8 +2,33 @@
 
 {% block title %}Batch Management - {{ company.company_short_name }}{% endblock %}
 
+{% macro syllabus_status(progress) %}
+  <div class="batch-syllabus">
+    {% if progress.total_topics %}
+      <div>Trainer marked <strong>{{ progress.completed_topics }}/{{ progress.total_topics }} topics ({{ progress.percent }}%)</strong></div>
+      <progress value="{{ progress.completed_topics }}" max="{{ progress.total_topics }}" aria-label="Trainer-marked syllabus completion"></progress>
+    {% else %}
+      <span class="text-muted">No LMS syllabus linked</span>
+    {% endif %}
+  </div>
+{% endmacro %}
+
 {% block extra_css %}
 <style>
+  .batch-syllabus {
+    margin-top: 6px;
+    font-size: 12px;
+    white-space: normal;
+  }
+
+  .batch-syllabus progress {
+    display: block;
+    width: 110px;
+    height: 7px;
+    margin-top: 3px;
+    accent-color: #198754;
+  }
+
   .batch-header {
     display: flex;
     justify-content: space-between;
@@ -322,6 +347,7 @@
           {% if batch.start_date %}<span class="meta-pill">📅 {{ batch.start_date }}</span>{% endif %}
           <span class="meta-pill" style="background:#e7f3ff; color:#0c5460;">👥 {{ batch.student_count }} students</span>
         </div>
+        {{ syllabus_status(syllabus_progress[batch.id]) }}
       </a>
       {% endfor %}
     {% else %}
@@ -382,6 +408,7 @@
             {% if not batch.start_date and not batch.start_time %}
             <span class="text-muted">Ongoing</span>
             {% endif %}
+            {{ syllabus_status(syllabus_progress[batch.id]) }}
           </td>
           <td>
             <span class="student-count">{{ batch.student_count }}</span>

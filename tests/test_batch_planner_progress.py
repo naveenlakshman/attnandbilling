@@ -123,6 +123,33 @@ def test_refresh_reflects_taught_and_untaught_topics(database):
     conn.close()
 
 
+def test_batch_list_displays_trainer_progress_in_schedule(database, monkeypatch):
+    with database() as conn:
+        conn.executescript("""
+            ALTER TABLE batches ADD COLUMN trainer_id INTEGER;
+            CREATE TABLE users (id INTEGER, branch_id INTEGER, can_view_all_branches INTEGER, full_name TEXT);
+            INSERT INTO users VALUES (7,7,1,'Trainer');
+            UPDATE batches SET trainer_id = 7 WHERE branch_id = 7;
+        """)
+    app, client = planner_app(database, monkeypatch, real_templates=True)
+    app.add_url_rule('/attendance/batches', endpoint='attendance.list_batches', view_func=routes.list_batches)
+    for action in ('assign_students', 'edit_batch', 'delete_batch'):
+        app.add_url_rule(f'/attendance/{action}/<int:batch_id>', endpoint=f'attendance.{action}',
+                         view_func=lambda batch_id: '')
+    for name in ('format_datetime', 'format_time'):
+        app.jinja_env.filters[name] = str
+    with app.app_context():
+        app.jinja_env.globals['company'] = {'company_short_name': 'Test'}
+    response = client.get('/attendance/batches?branch_id=7')
+    assert response.status_code == 200
+    body = response.get_data(as_text=True)
+    assert body.count('3/8 topics (37.5%)') == 2
+    assert body.count('0/5 topics (0.0%)') == 2
+    assert body.count('2/2 topics (100.0%)') == 2
+    assert 'No LMS syllabus linked' in body
+    assert 'Foreign batch' not in body and 'Other own branch batch' not in body
+
+
 def test_uses_constant_number_of_bulk_queries_and_none_for_empty_batch_list(database):
     conn = database()
     queries = []

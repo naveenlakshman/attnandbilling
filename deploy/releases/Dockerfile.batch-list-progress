@@ -1,0 +1,5 @@
+FROM asia-south1-docker.pkg.dev/global-it-edu-app/cloud-run-source-deploy/global-it-erp-production@sha256:f0f9b88b2ffc23f129853c8a15a82f92c3842cb3f0bd7ca814e6cc58e28fbba4
+COPY --chown=appuser:appuser modules/attendance/routes.py /app/modules/attendance/routes.py
+COPY --chown=appuser:appuser templates/attendance/batch_list.html /app/templates/attendance/batch_list.html
+RUN python -m py_compile modules/attendance/routes.py && \
+    python -c "from pathlib import Path; from jinja2 import Environment; from services.batch_syllabus_progress import batch_syllabus_progress; Environment().parse(Path('templates/attendance/batch_list.html').read_text(encoding='utf-8'))"
