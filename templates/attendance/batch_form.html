@@ -3,6 +3,7 @@
 {% block title %}{% if edit %}Edit Batch{% else %}Create Batch{% endif %} - {{ company.company_short_name }}{% endblock %}
 
 {% block extra_css %}
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/tom-select@2.4.3/dist/css/tom-select.css">
 <style>
   .form-card {
     background: white;
@@ -46,6 +47,38 @@
   .form-control:focus, .form-select:focus {
     border-color: #0d6efd;
     box-shadow: 0 0 0 3px rgba(13, 110, 253, 0.1);
+  }
+
+  .batch-course-field {
+    min-width: 0;
+  }
+
+  .batch-course-field .ts-wrapper.form-select {
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .batch-course-field .ts-control {
+    min-height: 44px;
+    padding: 10px 12px;
+    border: 1px solid #dee2e6;
+    border-radius: 8px;
+    font-size: 0.95rem;
+  }
+
+  .batch-course-field .ts-wrapper.focus .ts-control {
+    border-color: #0d6efd;
+    box-shadow: 0 0 0 3px rgba(13, 110, 253, 0.1);
+  }
+
+  .batch-course-field .ts-control input,
+  .batch-course-field .ts-dropdown {
+    font-size: inherit;
+  }
+
+  .batch-course-field .ts-dropdown .option {
+    overflow-wrap: anywhere;
   }
 
   .form-row {
@@ -138,18 +171,24 @@
             </select>
           </div>
 
-          <div class="form-group">
+          <div class="form-group batch-course-field">
             <label for="course_id" class="form-label">Course</label>
-            <select class="form-select" id="course_id" name="course_id">
+            <select class="form-select" id="course_id" name="course_id" aria-describedby="batch-course-help">
               <option value="">Select Course (Optional)</option>
               {% for course in courses %}
+              {% set linked = batch and batch.course_id == course.id %}
+              {% set inactive = course.is_active is defined and not course.is_active %}
               <option value="{{ course.id }}"
-                      {% if batch and batch.course_id == course.id %}selected{% endif %}>
-                {{ course.course_name }}
+                      {% if linked %}selected{% endif %}
+                      {% if inactive and not linked %}disabled{% endif %}>
+                {{ course.course_name }}{% if inactive %} (inactive){% endif %}
               </option>
               {% endfor %}
             </select>
-            <div class="form-helper">Pre-select a course if batch is for one course</div>
+            <div class="form-helper" id="batch-course-help">
+              {% if edit %}Optional. A linked inactive course can stay on the batch. Choose an active course to replace it.
+              {% else %}Optional. Choose a course if the batch is for one course.{% endif %}
+            </div>
           </div>
         </div>
       </div>
@@ -547,4 +586,23 @@
 
   onBranchChange();
 </script>
+{% endblock %}
+
+{% block extra_js %}
+  {{ super() }}
+  <script src="https://cdn.jsdelivr.net/npm/tom-select@2.4.3/dist/js/tom-select.complete.min.js"></script>
+  <script>
+    const batchCourse = document.getElementById('course_id');
+    if (batchCourse && window.TomSelect) {
+      new window.TomSelect(batchCourse, {
+        create: false,
+        searchField: ['text'],
+        placeholder: 'Search courses',
+        plugins: { clear_button: { title: 'Clear course selection' } },
+        onInitialize() {
+          this.control_input.setAttribute('aria-describedby', 'batch-course-help');
+        }
+      });
+    }
+  </script>
 {% endblock %}

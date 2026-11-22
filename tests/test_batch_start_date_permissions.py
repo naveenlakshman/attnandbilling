@@ -63,12 +63,12 @@ def _build_app(tmp_path, monkeypatch, role):
     return client, database
 
 
-def _post_edit(client, start_date):
+def _post_edit(client, start_date, course_id='43'):
     return client.post(
         '/attendance/batches/148/edit',
         data={
             'batch_name': 'DFA Batch',
-            'course_id': '43',
+            'course_id': course_id,
             'start_date': start_date,
             'end_date': '2027-04-10',
             'start_time': '12:00',
@@ -97,6 +97,23 @@ def test_admin_can_change_batch_start_date(tmp_path, monkeypatch):
     start_date = conn.execute('SELECT start_date FROM batches WHERE id = 148').fetchone()['start_date']
     conn.close()
     assert start_date == '2026-12-15'
+
+
+def test_edit_lists_inactive_courses_but_only_retains_the_linked_one(tmp_path, monkeypatch):
+    client, database = _build_app(tmp_path, monkeypatch, 'admin')
+    with _connection(database) as conn:
+        conn.execute('UPDATE courses SET is_active = 0 WHERE id = 43')
+        conn.execute("INSERT INTO courses VALUES (44, 7, 'Other inactive course', 0)")
+        conn.execute("INSERT INTO courses VALUES (45, 7, 'Active course', 1)")
+        conn.execute("INSERT INTO courses VALUES (46, 8, 'Other institute course', 0)")
+    monkeypatch.setattr(routes, 'render_template', lambda _, **data: {
+        'course_ids': [course['id'] for course in data['courses']],
+    })
+
+    assert client.get('/attendance/batches/148/edit').json['course_ids'] == [45, 43, 44]
+    assert client.get('/attendance/batches/new').json['course_ids'] == [45]
+    assert _post_edit(client, '2026-11-01').status_code == 302
+    assert _post_edit(client, '2026-11-01', course_id='44').status_code == 400
 
 
 def test_staff_edit_form_marks_start_date_as_disabled():

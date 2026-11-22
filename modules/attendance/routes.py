@@ -643,6 +643,7 @@ def create_batch():
 def view_batch(batch_id):
     """View batch details"""
     user_id = session.get('user_id')
+    current_inst = get_current_institute_id(default=1)
     conn = get_conn()
     cur = conn.cursor()
     
@@ -656,11 +657,11 @@ def view_batch(batch_id):
                    b.start_time, b.end_time, b.status, u.full_name as trainer_name, b.trainer_id,
                    br.branch_name, b.branch_id, b.created_at, b.updated_at
             FROM batches b
-            LEFT JOIN courses c ON b.course_id = c.id
-            LEFT JOIN users u ON b.trainer_id = u.id
-            LEFT JOIN branches br ON b.branch_id = br.id
+            JOIN branches br ON b.branch_id = br.id AND br.institute_id = ?
+            LEFT JOIN courses c ON b.course_id = c.id AND c.institute_id = br.institute_id
+            LEFT JOIN users u ON b.trainer_id = u.id AND u.institute_id = br.institute_id
             WHERE b.id = ?
-        """, (batch_id,))
+        """, (current_inst, batch_id))
         
         batch = cur.fetchone()
         if not batch:
@@ -669,6 +670,8 @@ def view_batch(batch_id):
         # Check branch access
         if not user['can_view_all_branches'] and batch['branch_id'] != user['branch_id']:
             return redirect(url_for('attendance.list_batches'))
+
+        syllabus_progress = batch_syllabus_progress(conn, current_inst, [batch_id])[batch_id]
         
         # Get students in batch
         cur.execute("""
@@ -714,6 +717,7 @@ def view_batch(batch_id):
 
         return render_template('attendance/batch_detail.html',
                              batch=batch, students=students,
+                             syllabus_progress=syllabus_progress,
                              available_batches=available_batches,
                              time_warnings=time_warnings, user=user)
     
@@ -845,6 +849,14 @@ def edit_batch(batch_id):
         # Check branch access
         if not user['can_view_all_branches'] and batch['branch_id'] != user['branch_id']:
             return redirect(url_for('attendance.list_batches'))
+
+        def edit_course_options():
+            return cur.execute(
+                """SELECT id, course_name, is_active FROM courses
+                   WHERE institute_id = ?
+                   ORDER BY CASE WHEN is_active = 1 THEN 0 ELSE 1 END, course_name ASC""",
+                (current_inst,),
+            ).fetchall()
         
         if request.method == 'POST':
             # Get form data
@@ -865,8 +877,7 @@ def edit_batch(batch_id):
             status = request.form.get('status', 'active')
 
             def _edit_error(msg):
-                cur.execute("SELECT id, course_name FROM courses WHERE is_active = 1 AND institute_id = ? ORDER BY course_name ASC", (current_inst,))
-                _courses = cur.fetchall()
+                _courses = edit_course_options()
                 cur.execute("SELECT id, full_name FROM users WHERE role = 'staff' AND is_active = 1 AND institute_id = ? ORDER BY full_name ASC", (current_inst,))
                 _trainers = cur.fetchall()
                 cur.execute("SELECT id, branch_name, opening_time, closing_time FROM branches WHERE is_active = 1 AND institute_id = ? ORDER BY branch_name ASC", (current_inst,))
@@ -881,8 +892,9 @@ def edit_batch(batch_id):
                 return _edit_error("Batch name is required")
 
             if course_id and not cur.execute(
-                "SELECT id FROM courses WHERE id = ? AND institute_id = ? AND is_active = 1",
-                (course_id, current_inst),
+                """SELECT id FROM courses
+                   WHERE id = ? AND institute_id = ? AND (is_active = 1 OR id = ?)""",
+                (course_id, current_inst, batch['course_id']),
             ).fetchone():
                 return _edit_error("Invalid course for this institute")
             if trainer_id and not cur.execute(
@@ -932,8 +944,7 @@ def edit_batch(batch_id):
                 return _edit_error(str(e))
         
         # GET request - show form
-        cur.execute("SELECT id, course_name FROM courses WHERE is_active = 1 AND institute_id = ? ORDER BY course_name ASC", (current_inst,))
-        courses = cur.fetchall()
+        courses = edit_course_options()
         
         cur.execute("SELECT id, full_name FROM users WHERE role = 'staff' AND is_active = 1 AND institute_id = ? ORDER BY full_name ASC", (current_inst,))
         trainers = cur.fetchall()

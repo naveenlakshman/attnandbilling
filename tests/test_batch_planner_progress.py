@@ -150,6 +150,39 @@ def test_batch_list_displays_trainer_progress_in_schedule(database, monkeypatch)
     assert 'Foreign batch' not in body and 'Other own branch batch' not in body
 
 
+def test_batch_detail_shows_syllabus_and_rejects_foreign_batch(database, monkeypatch):
+    with database() as conn:
+        conn.executescript("""
+            ALTER TABLE batches ADD COLUMN trainer_id INTEGER;
+            ALTER TABLE batches ADD COLUMN created_at TEXT;
+            ALTER TABLE batches ADD COLUMN updated_at TEXT;
+            ALTER TABLE student_batches ADD COLUMN student_id INTEGER;
+            ALTER TABLE student_batches ADD COLUMN joined_on TEXT;
+            ALTER TABLE student_batches ADD COLUMN created_at TEXT;
+            CREATE TABLE users (id INTEGER, branch_id INTEGER, can_view_all_branches INTEGER,
+                                full_name TEXT, institute_id INTEGER);
+            CREATE TABLE students (id INTEGER, student_code TEXT, full_name TEXT, phone TEXT, photo_filename TEXT);
+            CREATE TABLE attendance_time_warnings (id INTEGER, batch_id INTEGER, attendance_date TEXT, student_id INTEGER,
+                actual_time TEXT, batch_start_time TEXT, batch_end_time TEXT, warning_type TEXT,
+                attendance_status TEXT, marked_at TEXT, reason TEXT, marked_by INTEGER);
+            INSERT INTO users VALUES (7,7,1,'Trainer',7);
+        """)
+    app, client = planner_app(database, monkeypatch, real_templates=True)
+    app.add_url_rule('/attendance/batches/<int:batch_id>', endpoint='attendance.batch_details_test',
+                     view_func=routes.view_batch)
+    app.add_url_rule('/attendance/batches', endpoint='attendance.list_batches', view_func=lambda: '')
+    app.jinja_env.globals.update(
+        company={'company_short_name': 'Test'}, url_for=lambda *args, **kwargs: '#',
+    )
+    for name in ('format_datetime', 'format_time'):
+        app.jinja_env.filters[name] = str
+
+    body = client.get('/attendance/batches/7').get_data(as_text=True)
+    assert '3 of 8' in body and '37.5%' in body
+    assert 'No LMS syllabus linked.' in client.get('/attendance/batches/9').get_data(as_text=True)
+    assert client.get('/attendance/batches/16').status_code == 302
+
+
 def test_uses_constant_number_of_bulk_queries_and_none_for_empty_batch_list(database):
     conn = database()
     queries = []

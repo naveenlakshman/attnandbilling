@@ -4,6 +4,13 @@
 
 {% block extra_css %}
 <style>
+  .batch-syllabus-progress {
+    display: block;
+    width: 100%;
+    height: 10px;
+    accent-color: #198754;
+  }
+
   /* ── Batch header ── */
   .batch-header-card {
     background: linear-gradient(135deg, #0d6efd 0%, #0b5ed7 100%);
@@ -414,6 +421,20 @@
 
     </div>
   </div>
+
+  <section class="detail-card" aria-labelledby="batch-syllabus-heading">
+    <h2 class="detail-title" id="batch-syllabus-heading">Syllabus Completion</h2>
+    {% if syllabus_progress.total_topics %}
+      <div class="d-flex flex-wrap justify-content-between gap-2 mb-2">
+        <span>Trainer marked <strong>{{ syllabus_progress.completed_topics }} of {{ syllabus_progress.total_topics }}</strong> topics complete</span>
+        <strong>{{ syllabus_progress.percent }}%</strong>
+      </div>
+      <progress class="batch-syllabus-progress" value="{{ syllabus_progress.completed_topics }}"
+                max="{{ syllabus_progress.total_topics }}" aria-labelledby="batch-syllabus-heading"></progress>
+    {% else %}
+      <p class="mb-0 text-muted">No LMS syllabus linked.</p>
+    {% endif %}
+  </section>
 
   <!-- Tabs: Students + Time Warnings -->
   <div class="detail-card" style="padding-bottom: 0;">
