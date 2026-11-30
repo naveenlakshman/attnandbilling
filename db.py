@@ -1250,6 +1250,15 @@ def init_db():
             FOREIGN KEY (created_by) REFERENCES users(id)
         )
     """)
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS lms_program_shares (
+            id VARCHAR(32) PRIMARY KEY,
+            program_id INTEGER NOT NULL REFERENCES lms_programs(id),
+            recipient_institute_id INTEGER NOT NULL,
+            allow_copy INTEGER NOT NULL DEFAULT 0,
+            UNIQUE (program_id, recipient_institute_id)
+        )
+    """)
     # Migration: add is_deleted to lms_programs if it doesn't exist yet
     _lp_cols = _get_table_columns_set(cur, "lms_programs")
     if 'program_reference_name' not in _lp_cols:

@@ -5730,6 +5730,7 @@ def content_history(content_id):
 @admin_required
 def editorial_review_queue():
     """Central inbox for pending LMS content revisions."""
+    institute_id = get_current_institute_id(default=1)
     conn = get_conn()
     try:
         revisions = conn.execute(
@@ -5739,12 +5740,13 @@ def editorial_review_queue():
                    ltc.content_title AS live_content_title
             FROM lms_content_revisions r
             LEFT JOIN users u ON u.id = r.created_by
-            LEFT JOIN lms_master_topics mt ON mt.id = r.master_topic_id
-            LEFT JOIN lms_master_chapters mc ON mc.id = mt.master_chapter_id
+            JOIN lms_master_topics mt ON mt.id = r.master_topic_id AND mt.institute_id = ?
+            JOIN lms_master_chapters mc ON mc.id = mt.master_chapter_id AND mc.institute_id = mt.institute_id
             LEFT JOIN lms_topic_contents ltc ON ltc.id = r.content_id
             WHERE r.approval_status = 'pending'
             ORDER BY r.created_at ASC, r.id ASC
-            """
+            """,
+            (institute_id,),
         ).fetchall()
         return render_template('lms_admin/editorial_review_queue.html', revisions=revisions)
     finally:

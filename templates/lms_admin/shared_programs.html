@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Shared LMS Programs{% endblock %}
+{% block content %}
+<div class="container-fluid">
+  <a href="{{ url_for('lms_admin.list_programs') }}">← LMS Programs</a>
+  <h1 class="h3 mt-3">Shared Programs</h1>
+  {% if outgoing and recipient %}
+  <p>Choose which published programs {{ recipient.name }} can view or copy.</p>
+  {% elif outgoing %}
+  <p>Sri Lakshmi E-Seva Kendra is unavailable.</p>
+  {% else %}
+  <p>Read-only teaching materials from Global IT Education.</p>
+  {% endif %}
+  <div class="list-group">
+    {% for program in programs %}
+    <div class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-3">
+      {% if outgoing %}
+      <strong>{{ program.program_name }}</strong>
+      <form method="post" class="d-flex gap-2 align-items-center"
+            action="{{ url_for('lms_admin.set_program_share', program_id=program.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label class="visually-hidden" for="access-{{ program.id }}">Access for {{ program.program_name }}</label>
+        <select class="form-select" id="access-{{ program.id }}" name="access">
+          <option value="revoke" {{ 'selected' if not program.share_id }}>Private</option>
+          <option value="read" {{ 'selected' if program.share_id and not program.allow_copy }}>Read only</option>
+          <option value="copy" {{ 'selected' if program.share_id and program.allow_copy }}>Read only + editable copy</option>
+        </select>
+        <button type="submit" class="btn btn-primary">Save</button>
+      </form>
+      {% else %}
+      <strong>{{ program.program_name }}</strong>
+      <a class="btn btn-outline-primary" href="{{ url_for('lms_admin.view_shared_program', share_id=program.share_id) }}">View program</a>
+      {% endif %}
+    </div>
+    {% else %}
+    <p class="text-muted">No programs available.</p>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

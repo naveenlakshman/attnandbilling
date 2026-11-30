@@ -314,6 +314,14 @@ class LocalStorageProvider:
         with open(local_path, "rb") as f:
             return f.read()
 
+    def download_shared_lms_asset(self, canonical_path, source_institute_id):
+        """Read a namespaced asset after the LMS verifies its curriculum share."""
+        tenant_id, relative_path = parse_tenant_storage_path(canonical_path)
+        if tenant_id != source_institute_id or not relative_path:
+            raise PermissionError("Invalid shared LMS asset.")
+        with open(os.path.join(self.base_dir, "uploads", *canonical_path.split("/")), "rb") as asset:
+            return asset.read()
+
     def replace_file(self, file_data, old_destination_path, new_destination_path, content_type=None):
         stored_path = self.upload_file(file_data, new_destination_path, content_type)
         if old_destination_path and tenant_storage_path(old_destination_path) != stored_path:
@@ -403,6 +411,16 @@ class GCSStorageProvider:
     def download_file(self, destination_path):
         gcs_path = tenant_storage_path(destination_path)
         blob = self.bucket.blob(gcs_path)
+        return blob.download_as_bytes()
+
+    def download_shared_lms_asset(self, canonical_path, source_institute_id):
+        """Read a namespaced asset after the LMS verifies its curriculum share."""
+        tenant_id, relative_path = parse_tenant_storage_path(canonical_path)
+        if tenant_id != source_institute_id or not relative_path:
+            raise PermissionError("Invalid shared LMS asset.")
+        blob = self.bucket.blob(canonical_path)
+        if not blob.exists():
+            raise FileNotFoundError(canonical_path)
         return blob.download_as_bytes()
 
     def replace_file(self, file_data, old_destination_path, new_destination_path, content_type=None):

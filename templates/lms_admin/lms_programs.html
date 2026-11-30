@@ -518,6 +518,9 @@
   <div class="programs-title-row">
   <h2>📖 LMS Programs</h2>
     <div class="programs-header-actions">
+      {% if session.get('institute_id') == 3 or (session.get('institute_id') == 1 and session.get('role') == 'admin') %}
+      <a class="btn btn-outline-primary btn-sm" href="{{ url_for('lms_admin.shared_programs') }}">Shared Programs</a>
+      {% endif %}
       {% if session.get('role') == 'admin' %}
       <a class="btn btn-primary btn-sm programs-new-btn" href="{{ url_for('lms_admin.program_new') }}">New</a>
       {% endif %}
