@@ -139,7 +139,8 @@ def test_ccba_share_preview_copy_and_revoke(tmp_path, monkeypatch):
         assert excluded not in page.text
     file_url = re.search(r'href="([^"]+/files/[a-f0-9]+)"', page.text)[1]
     assert client.get(file_url).data == b"Handout"
-    assert client.post(f"{shared_url}/copy", data={"csrf_token": token}).status_code == 404
+    intent = "a" * 32
+    assert client.post(f"{shared_url}/copy", data={"csrf_token": token, "copy_request": intent}).status_code == 404
     assert client.get("/lms_admin/master/topic/30/edit").status_code == 404
     assert client.get("/lms_admin/content/40/edit").status_code == 404
     assert client.post(f"{url}/10/access", data={"access": "copy", "csrf_token": token}).status_code == 404
@@ -147,12 +148,17 @@ def test_ccba_share_preview_copy_and_revoke(tmp_path, monkeypatch):
     identity(1)
     assert client.post(f"{url}/10/access", data={"access": "copy", "csrf_token": token}).status_code == 302
     identity(3)
-    assert "Make editable copy" in client.get(shared_url).text
-    assert client.post(f"{shared_url}/copy", data={"course_id": 4, "csrf_token": token}).status_code == 400
-    result = client.post(f"{shared_url}/copy", data={"course_id": 7, "csrf_token": token})
+    copy_page = client.get(shared_url)
+    assert "Make editable copy" in copy_page.text
+    intent = re.search(r'name="copy_request" value="([a-f0-9]+)"', copy_page.text)[1]
+    assert client.post(f"{shared_url}/copy", data={"course_id": 4, "csrf_token": token, "copy_request": intent}).status_code == 400
+    copy_form = {"course_id": 7, "csrf_token": token, "copy_request": intent}
+    result = client.post(f"{shared_url}/copy", data=copy_form)
     assert result.status_code == 302 and result.location.endswith("/edit")
+    assert client.post(f"{shared_url}/copy", data=copy_form).location == result.location
     conn = connect()
     draft = conn.execute("SELECT * FROM lms_programs WHERE institute_id = 3").fetchone()
+    assert conn.execute("SELECT COUNT(*) FROM lms_programs WHERE institute_id = 3").fetchone()[0] == 1
     assert (draft["course_id"], draft["is_published"], draft["program_name"]) == (7, 0, "CCBA (Copy)")
     assignment = conn.execute("SELECT * FROM lms_assignments WHERE institute_id = 3").fetchone()
     assert assignment["max_score"] == 40 and assignment["master_topic_id"] != 30

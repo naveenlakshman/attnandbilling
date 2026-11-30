@@ -294,7 +294,8 @@ def view_shared_program(share_id):
             (RECIPIENT_INSTITUTE,),
         ).fetchall() if share["allow_copy"] and session.get("role") == "admin" else []
         return render_template("shared_program.html", program=share, chapters=chapters, share_id=share_id,
-                               resources=resources, courses=courses, clean=sanitize_rich_text), {
+                               resources=resources, courses=courses, copy_request=uuid4().hex,
+                               clean=sanitize_rich_text), {
                                    "Cache-Control": "private, no-store",
                                }
     finally:
@@ -379,6 +380,10 @@ def _lesson_body(row):
 @lms_admin_bp.post("/shared-programs/<share_id>/copy")
 @admin_required
 def copy_shared_program(share_id):
+    copy_request = request.form.get("copy_request", "")
+    if not re.fullmatch(r"[a-f0-9]{32}", copy_request):
+        abort(400)
+    slug = f"shared-copy-{copy_request}"
     conn = get_conn()
     copied_files = {}
     storage = None
@@ -386,6 +391,12 @@ def copy_shared_program(share_id):
         share = _get_share(conn, share_id)
         if not share["allow_copy"]:
             abort(404)
+        duplicate = conn.execute(
+            "SELECT id FROM lms_programs WHERE slug = ? AND institute_id = ? AND is_deleted = 0",
+            (slug, RECIPIENT_INSTITUTE),
+        ).fetchone()
+        if duplicate:
+            return redirect(url_for("lms_admin.program_edit", program_id=duplicate["id"]))
         course_id = request.form.get("course_id", type=int)
         if request.form.get("course_id") and (
             not course_id or not conn.execute(
@@ -422,7 +433,7 @@ def copy_shared_program(share_id):
                (course_id, program_name, program_reference_name, slug, description, is_published,
                 is_active, is_deleted, institute_id, created_by, created_at, updated_at)
                VALUES (?, ?, ?, ?, ?, 0, 1, 0, ?, ?, ?, ?)""",
-            (course_id, title, share["program_name"], f"shared-copy-{uuid4().hex}", share["description"],
+            (course_id, title, share["program_name"], slug, share["description"],
              RECIPIENT_INSTITUTE, session["user_id"], now, now),
         )
         new_program_id = cur.lastrowid
@@ -460,6 +471,12 @@ def copy_shared_program(share_id):
                 current_app.logger.exception("Could not clean up shared program copy file")
         if not copied_files and storage is None:
             raise
+        duplicate = conn.execute(
+            "SELECT id FROM lms_programs WHERE slug = ? AND institute_id = ? AND is_deleted = 0",
+            (slug, RECIPIENT_INSTITUTE),
+        ).fetchone()
+        if duplicate:
+            return redirect(url_for("lms_admin.program_edit", program_id=duplicate["id"]))
         current_app.logger.exception("Could not copy shared LMS program")
         flash("The copy could not be created. Check the source files and available storage.", "danger")
         return redirect(url_for("lms_admin.view_shared_program", share_id=share_id))

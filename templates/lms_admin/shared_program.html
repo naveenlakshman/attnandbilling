@@ -11,6 +11,7 @@
   <form class="card card-body mb-4" method="post"
         action="{{ url_for('lms_admin.copy_shared_program', share_id=share_id) }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="copy_request" value="{{ copy_request }}">
     <div class="d-flex flex-wrap align-items-end gap-3">
       <div>
         <label for="copy-course" class="form-label">Link the copy to a course</label>
