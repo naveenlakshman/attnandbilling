@@ -173,6 +173,8 @@ def _asset_key(path):
     raw = (path or "").replace("\\", "/").lstrip("/")
     if not raw or ":" in raw or "%" in raw or any(part in {"", ".", ".."} for part in raw.split("/")):
         return None
+    if raw.startswith(("uploads/submissions/", "instance/uploads/submissions/", "uploads/student_documents/")):
+        return None
     tenant_id, relative = parse_tenant_storage_path(raw)
     if tenant_id not in (None, SOURCE_INSTITUTE):
         return None
@@ -207,13 +209,8 @@ def _asset_token(share_id, key):
 
 
 def _download_asset(storage, key):
-    # Global IT's legacy LMS uploads are unprefixed. Its namespaced uploads
-    # are accessed only here, after checking the receiver's curriculum grant.
-    if key.startswith("tenants/"):
-        return storage.download_shared_lms_asset(key, SOURCE_INSTITUTE)
-    if not storage.file_exists(key):
-        raise FileNotFoundError(key)
-    return storage.download_file(key)
+    # Resolve both legacy and namespaced files under the source institute.
+    return storage.download_shared_lms_asset(key, SOURCE_INSTITUTE)
 
 
 @lms_admin_bp.get("/shared-programs")

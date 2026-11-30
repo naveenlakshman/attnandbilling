@@ -7,6 +7,18 @@ from jinja2 import ChoiceLoader, DictLoader
 
 from extensions import csrf
 from modules.lms_admin import lms_admin_bp, program_sharing
+from services import storage as tenant_storage
+
+
+def test_shared_legacy_asset_uses_the_source_storage(tmp_path, monkeypatch):
+    monkeypatch.setattr("services.tenant_context.get_current_institute_id", lambda default=None: 3)
+    provider = tenant_storage.LocalStorageProvider()
+    provider.base_dir = str(tmp_path)
+    legacy = tmp_path / "uploads" / "documents" / "ccba.pdf"
+    legacy.parent.mkdir(parents=True)
+    legacy.write_bytes(b"Global IT handout")
+    assert not provider.file_exists("documents/ccba.pdf")
+    assert provider.download_shared_lms_asset("documents/ccba.pdf", 1) == b"Global IT handout"
 
 
 def test_ccba_share_preview_copy_and_revoke(tmp_path, monkeypatch):
@@ -78,10 +90,8 @@ def test_ccba_share_preview_copy_and_revoke(tmp_path, monkeypatch):
     class Storage:
         files = {"documents/handout.pdf": b"Handout"}
 
-        def file_exists(self, path):
-            return path in self.files
-
-        def download_file(self, path):
+        def download_shared_lms_asset(self, path, source):
+            assert source == 1
             return self.files[path]
 
         def upload_file(self, data, destination, **kwargs):

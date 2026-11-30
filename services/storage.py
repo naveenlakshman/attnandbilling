@@ -213,10 +213,10 @@ class LocalStorageProvider:
     def __init__(self):
         self.base_dir = os.path.abspath(os.path.dirname(os.path.dirname(__file__)))
 
-    def _resolve_local_path(self, destination_path):
+    def _resolve_local_path(self, destination_path, institute_id=None):
         # Map destination path back to a local storage location
         # e.g., student_photos/filename.jpg -> static/images/student_photos/filename.jpg
-        destination_path = tenant_storage_path(destination_path)
+        destination_path = tenant_storage_path(destination_path, institute_id)
         tenant_id, _ = parse_tenant_storage_path(destination_path)
         if tenant_id is not None:
             return os.path.join(self.base_dir, "uploads", *destination_path.split("/"))
@@ -317,9 +317,13 @@ class LocalStorageProvider:
     def download_shared_lms_asset(self, canonical_path, source_institute_id):
         """Read a namespaced asset after the LMS verifies its curriculum share."""
         tenant_id, relative_path = parse_tenant_storage_path(canonical_path)
-        if tenant_id != source_institute_id or not relative_path:
+        if any(part in {"", ".", ".."} for part in relative_path.split("/")) or (
+            tenant_id != source_institute_id and (tenant_id is not None or source_institute_id != 1)
+        ):
             raise PermissionError("Invalid shared LMS asset.")
-        with open(os.path.join(self.base_dir, "uploads", *canonical_path.split("/")), "rb") as asset:
+        path = (os.path.join(self.base_dir, "uploads", *canonical_path.split("/"))
+                if tenant_id else self._resolve_local_path(canonical_path, source_institute_id))
+        with open(path, "rb") as asset:
             return asset.read()
 
     def replace_file(self, file_data, old_destination_path, new_destination_path, content_type=None):
@@ -416,7 +420,9 @@ class GCSStorageProvider:
     def download_shared_lms_asset(self, canonical_path, source_institute_id):
         """Read a namespaced asset after the LMS verifies its curriculum share."""
         tenant_id, relative_path = parse_tenant_storage_path(canonical_path)
-        if tenant_id != source_institute_id or not relative_path:
+        if any(part in {"", ".", ".."} for part in relative_path.split("/")) or (
+            tenant_id != source_institute_id and (tenant_id is not None or source_institute_id != 1)
+        ):
             raise PermissionError("Invalid shared LMS asset.")
         blob = self.bucket.blob(canonical_path)
         if not blob.exists():
