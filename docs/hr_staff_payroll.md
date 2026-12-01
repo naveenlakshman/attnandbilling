@@ -70,9 +70,9 @@ without payroll permission cannot access someone else's salary. Downloads have
 8. Verify the staff portal, another institute, payroll preview/publication, and an
    employee download before broad activation.
 
-This change does not apply migrations to an existing ERP database, deploy a cloud
-revision, or configure a production scheduler. The test suite uses disposable
-SQLite and MySQL databases exclusively.
+Checking out or building this code does not automatically apply migrations,
+activate HR, or configure a scheduler. Those release steps are explicit; see the
+production release record below. Tests use disposable SQLite/MySQL databases.
 
 ## Payroll workflow
 
@@ -203,3 +203,45 @@ python scripts/manage_hr_schema.py down
 The reversal runner refuses any populated HR table. MySQL DDL auto-commits, so
 schema changes must not be described as transactionally reversible. For populated
 installations, preserve the database/backup and roll back application activation.
+
+## Production release - December 1, 2026
+
+* Git branch: `codex/hr-staff-payroll`; application commits `b281bb9` and `0d22f23`.
+* Cloud Build: `ebb28b93-b241-4ae6-8164-bcd7e8a6129c` succeeded, including container HR tests.
+* Image: `asia-south1-docker.pkg.dev/global-it-edu-app/cloud-run-source-deploy/global-it-erp-production@sha256:053b307893260a90b333d3612a97d8786c40f6085eeaad1121e467d827be9f54`.
+* Production revision: `global-it-erp-production-hr-0d22f23`, promoted from zero
+  traffic to 100% after readiness and deployed-application checks. `HR_ENABLED=true`.
+* Schema: `20261201_hr_staff_payroll` applied and verified; 19 InnoDB tables.
+  Backup `1796070600000` was successful; binary logs and seven-day PITR verified.
+* Existing Meta lead routing differs from the old checkout. The release uses a
+  checked overlay on the pinned production shell so those live routes and their
+  navigation remain intact. Unrelated local platform-admin edits were excluded.
+* Job: `hr-leave-accrual`, institute 1 (Global IT Education), using the immutable
+  release image and existing production database secret references.
+* Scheduler: `hr-leave-accrual-daily`, `15 0 * * *`, `Asia/Kolkata`: **00:15 IST
+  daily**, beginning December 2. The existing scheduler service account has
+  `roles/run.invoker` on this new job. A manual scheduler trigger succeeded:
+  execution `hr-leave-accrual-hz6kp`, exit 0; a dated `hr_job_runs` row was verified.
+* Initial accrual processed **0 employees** because real employment profiles,
+  establishment details and policy entries have not yet been entered. No DOB,
+  joining dates, salaries, leave balances or payroll records were invented.
+* Verification job `hr-release-verification-6hspg` passed against the production
+  database. Public verification `hr-release-verification-qg8fh` confirmed admin
+  portal/payroll HTTP 200, staff self-service 200, staff management denial 403,
+  and unknown salary downloads 404. Anonymous HR access is 401. Health/login
+  remain 200, private caching/TLS headers are present, and revision error logs
+  were empty after promotion. Direct `run.app` URLs return frontend 404 for both
+  old and new revisions; public checks used the real custom domain.
+* Local regression suite: 62 passed, including disposable MySQL integration.
+
+Release helpers are in `ops/hr_production_release.py`. The optional `job-configs
+--public` mode embeds `scripts/verify_hr_public.py` into the verification job;
+signing keys stay in the runtime and session cookies are never printed. The CLI
+needed the Cloud Resource Manager API enabled to replace the job definitions.
+
+Rollback target: `global-it-erp-production-ccba-retry-904331b`. Preserve HR tables:
+
+```powershell
+gcloud scheduler jobs pause hr-leave-accrual-daily --location=asia-south1 --project=global-it-edu-app
+gcloud run services update-traffic global-it-erp-production --region=asia-south1 --project=global-it-edu-app --to-revisions=global-it-erp-production-ccba-retry-904331b=100
+```
