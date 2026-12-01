@@ -1,0 +1,22 @@
+steps:
+  - id: verify-production-baseline
+    name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        docker run --rm --entrypoint python -v /workspace/baseline.json:/tmp/baseline.json:ro '${_BASE_IMAGE}' -c "import hashlib,json,pathlib; expected=json.loads(pathlib.Path('/tmp/baseline.json').read_text()); actual={p:hashlib.sha256(pathlib.Path('/app',p).read_text().replace('\r\n','\n').encode()).hexdigest() for p in expected}; print(json.dumps(actual)); assert actual==expected, 'Production baseline differs from the reviewed Git baseline'"
+  - id: build-hr
+    name: gcr.io/cloud-builders/docker
+    args: [build, --file, deploy/releases/Dockerfile.hr, --build-arg, 'BASE_IMAGE=${_BASE_IMAGE}', --tag, '${_IMAGE}', .]
+  - id: verify-hr
+    name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        docker run --rm --user root --entrypoint sh -e APP_ENV=testing -e SECRET_KEY=cloud-build-hr-regression-only -e PYTHONPATH=/app '${_IMAGE}' -c 'pip install --no-cache-dir pytest pypdf && python -m pytest tests/test_hr_module.py -q -p no:cacheprovider --disable-warnings'
+images: ['${_IMAGE}']
+options:
+  logging: CLOUD_LOGGING_ONLY
+timeout: 1200s

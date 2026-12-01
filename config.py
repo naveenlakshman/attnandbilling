@@ -42,6 +42,8 @@ if not _secret_key:
 DB_PATH = os.path.join(INSTANCE_DIR, "database.db")
 
 class Config:
+    # Enable only after the explicit HR migration has been applied.
+    HR_ENABLED = _env_bool("HR_ENABLED", False)
     APP_ENV = APP_ENV
     ENV = APP_ENV
     SECRET_KEY = _secret_key

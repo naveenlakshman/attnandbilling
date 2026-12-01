@@ -147,6 +147,8 @@ def create_app():
     app.register_blueprint(platform_admin_bp)
     app.register_blueprint(notifications_bp)
     app.register_blueprint(smart_counselling_bp)
+    from modules.hr import hr_bp
+    app.register_blueprint(hr_bp)
     from modules.notifications.database import init_notification_database
     init_notification_database()
     from modules.certificates.routes import certificates_bp
@@ -242,6 +244,7 @@ def create_app():
             return None
         if request.endpoint and (
             request.endpoint.startswith("accuracy.")
+            or request.endpoint.startswith("hr.")
             or request.endpoint.startswith("leads.")
             or request.endpoint.startswith("students.")
             or request.endpoint.startswith("website.")

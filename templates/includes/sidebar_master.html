@@ -50,6 +50,13 @@
   {% endif %}
 
   <!-- Leads Section -->
+  {% if config.get('HR_ENABLED', false) and session.get('user_id') %}
+  <a class="nav-link erp-primary-link {{ 'active' if ep.startswith('hr.') else '' }}" href="{{ url_for('hr.index') }}">
+    <span class="erp-nav-mark"><i class="bi bi-person-badge-fill"></i></span>
+    <span class="nav-text">Staff HR &amp; Salary Slips</span>
+  </a>
+  {% endif %}
+
   <div class="erp-module" data-module="Leads">
     <button class="erp-module-toggle {{ 'active' if admissions_active else '' }}"
             type="button"
