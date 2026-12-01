@@ -2,11 +2,12 @@ ARG BASE_IMAGE=asia-south1-docker.pkg.dev/global-it-edu-app/cloud-run-source-dep
 FROM ${BASE_IMAGE}
 USER root
 RUN pip install --no-cache-dir reportlab==4.4.9
-COPY --chown=appuser:appuser app.py config.py /app/
+COPY deploy/releases/apply_hr_overlay.py /tmp/apply_hr_overlay.py
+RUN python /tmp/apply_hr_overlay.py && rm /tmp/apply_hr_overlay.py
+COPY --chown=appuser:appuser config.py /app/config.py
 COPY --chown=appuser:appuser modules/hr/ /app/modules/hr/
 COPY --chown=appuser:appuser services/hr.py services/hr_pdf.py services/hr_schema.py /app/services/
 COPY --chown=appuser:appuser templates/hr/ /app/templates/hr/
-COPY --chown=appuser:appuser templates/includes/sidebar_master.html /app/templates/includes/sidebar_master.html
 COPY --chown=appuser:appuser migrations/20261201_hr_staff_payroll.sql migrations/20261201_hr_staff_payroll_down.sql /app/migrations/
 COPY --chown=appuser:appuser scripts/manage_hr_schema.py scripts/run_hr_jobs.py scripts/verify_hr_release.py /app/scripts/
 COPY --chown=appuser:appuser tests/test_hr_module.py tests/test_hr_mysql.py tests/mysql_fixture.py /app/tests/

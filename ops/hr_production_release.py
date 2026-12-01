@@ -1,5 +1,7 @@
 """Scoped HR release inventory and Cloud SQL migration; never prints credentials."""
 import argparse
+import base64
+import difflib
 import hashlib
 import json
 from pathlib import Path
@@ -21,7 +23,7 @@ SOURCE_FILES = ['app.py','config.py','requirements.txt','templates/includes/side
     'migrations/20261201_hr_staff_payroll.sql','migrations/20261201_hr_staff_payroll_down.sql',
     'scripts/manage_hr_schema.py','scripts/run_hr_jobs.py','scripts/verify_hr_release.py',
     'tests/test_hr_module.py','tests/test_hr_mysql.py','tests/mysql_fixture.py',
-    'deploy/releases/Dockerfile.hr','deploy/releases/cloudbuild.hr.yaml']
+    'deploy/releases/Dockerfile.hr','deploy/releases/cloudbuild.hr.yaml','deploy/releases/apply_hr_overlay.py']
 SOURCE_FILES += ['templates/hr/'+p.name for p in (ROOT/'templates/hr').glob('*.html')]
 
 
@@ -94,7 +96,7 @@ def apply_migration():
 
 
 def context():
-    target=RECORD/'context'
+    target=RECORD/'context-verified'
     if target.exists():
         raise RuntimeError('Release context already exists; use the recorded immutable context.')
     target.mkdir(parents=True)
@@ -104,7 +106,8 @@ def context():
         shutil.copy2(ROOT/name,output)
     baseline={}
     for name in ('app.py','config.py','templates/includes/sidebar_master.html'):
-        source=subprocess.check_output(['git','show','HEAD:'+name],cwd=ROOT).decode('utf-8').replace('\r\n','\n')
+        production=RECORD/'production-baseline'/name
+        source=production.read_text(encoding='utf-8') if production.exists() else subprocess.check_output(['git','show','904331b:'+name],cwd=ROOT).decode('utf-8').replace('\r\n','\n')
         baseline[name]=hashlib.sha256(source.encode()).hexdigest()
     (target/'baseline.json').write_text(json.dumps(baseline),encoding='utf-8')
     (target/'.dockerignore').write_text('**/__pycache__/\n**/*.pyc\n',encoding='utf-8')
@@ -113,8 +116,64 @@ def context():
     print(json.dumps({'context':str(target),'source_files':len(manifest),'baseline':baseline},indent=2))
 
 
+def job_configs(image):
+    if not image or '@sha256:' not in image:
+        raise RuntimeError('Use the verified immutable image digest.')
+    live=service()
+    spec=live['spec']['template']['spec']
+    env=spec['containers'][0]['env']
+    minimal={'APP_ENV','DB_TYPE','DB_CONNECTION_MODE','MYSQL_HOST','MYSQL_PORT','MYSQL_USER','MYSQL_DB',
+             'MYSQL_UNIX_SOCKET','MYSQL_PASSWORD','SECRET_KEY','CLOUD_SQL_CONNECTION_NAME',
+             'CLOUD_SQL_ENABLE_IAM_AUTH','CLOUD_SQL_IAM_PRINCIPAL','CLOUD_SQL_IP_TYPE'}
+    for name,script,full in [('hr-leave-accrual','scripts/run_hr_jobs.py',False),('hr-release-verification','scripts/verify_hr_release.py',True)]:
+        annotations={'run.googleapis.com/cloudsql-instances':PROJECT+':'+REGION+':'+INSTANCE,
+                     'run.googleapis.com/execution-environment':'gen2'}
+        if full:
+            source_annotations=live['spec']['template']['metadata']['annotations']
+            for key in ('run.googleapis.com/network-interfaces','run.googleapis.com/vpc-access-egress'):
+                if key in source_annotations:
+                    annotations[key]=source_annotations[key]
+        chosen=[r for r in env if full or r['name'] in minimal]
+        chosen=[r for r in chosen if r['name']!='HR_ENABLED']+[{'name':'HR_ENABLED','value':'true'}]
+        document={'apiVersion':'run.googleapis.com/v1','kind':'Job',
+            'metadata':{'name':name,'namespace':live['metadata']['namespace'],
+                        'labels':{'application':'attnandbilling','module':'hr'}},
+            'spec':{'template':{'metadata':{'annotations':annotations},'spec':{'taskCount':1,'parallelism':1,
+                'template':{'spec':{'serviceAccountName':spec['serviceAccountName'],'timeoutSeconds':'900',
+                    'maxRetries':1 if not full else 0,'containers':[{'image':image,'command':['python'],
+                    'args':[script,'--institute-id','1'],'env':chosen,
+                    'resources':{'limits':{'cpu':'1','memory':'1Gi' if full else '512Mi'}}}]}}}}}}
+        save(name+'.json',document)
+    print('Prepared HR accrual and verification job definitions using production secret references.')
+
+
+def inspect_baseline(build_id):
+    output=gcloud('builds','log',build_id,'--project='+PROJECT,'--region='+REGION).stdout.decode('utf-8')
+    extracted=[]
+    for match in re.finditer(r'HR_BASELINE_FILE:([^:\s]+):([A-Za-z0-9+/=]+)',output):
+        name=match[1]
+        if name not in ('app.py','templates/includes/sidebar_master.html'):
+            raise RuntimeError('Unexpected baseline file')
+        source=base64.b64decode(match[2]).decode('utf-8').replace('\r\n','\n')
+        path=RECORD/'production-baseline'/name
+        path.parent.mkdir(parents=True,exist_ok=True)
+        path.write_text(source,encoding='utf-8')
+        previous=subprocess.check_output(['git','show','904331b:'+name],cwd=ROOT).decode('utf-8').replace('\r\n','\n')
+        print(''.join(difflib.unified_diff(previous.splitlines(True),source.splitlines(True),fromfile='git/'+name,tofile='production/'+name)))
+        extracted.append(name)
+    if len(extracted)!=2:
+        raise RuntimeError('Did not find exactly the two production baseline files')
+
+
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action',choices=['inventory','schema-preflight','migrate','context'])
+    parser.add_argument('action',choices=['inventory','schema-preflight','migrate','context','job-configs','inspect-baseline'])
+    parser.add_argument('--image')
+    parser.add_argument('--build-id')
     args=parser.parse_args()
-    {'inventory':inventory,'schema-preflight':schema_preflight,'migrate':apply_migration,'context':context}[args.action]()
+    if args.action=='job-configs':
+        job_configs(args.image)
+    elif args.action=='inspect-baseline':
+        inspect_baseline(args.build_id)
+    else:
+        {'inventory':inventory,'schema-preflight':schema_preflight,'migrate':apply_migration,'context':context}[args.action]()
