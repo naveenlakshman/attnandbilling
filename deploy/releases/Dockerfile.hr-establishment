@@ -1,0 +1,5 @@
+ARG BASE_IMAGE=asia-south1-docker.pkg.dev/global-it-edu-app/cloud-run-source-deploy/global-it-erp-production@sha256:053b307893260a90b333d3612a97d8786c40f6085eeaad1121e467d827be9f54
+FROM ${BASE_IMAGE}
+COPY --chown=appuser:appuser modules/hr/routes.py /app/modules/hr/routes.py
+COPY --chown=appuser:appuser templates/hr/manage.html templates/hr/_forms.html /app/templates/hr/
+COPY --chown=appuser:appuser tests/test_hr_establishments.py /app/tests/test_hr_establishments.py

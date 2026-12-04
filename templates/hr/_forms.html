@@ -1,8 +1,8 @@
 {% macro input(name, label, type='text', value='', required=true, step=none, min=none, max=none) -%}
 <label class="form-label d-block">{{ label }}<input class="form-control" name="{{ name }}" type="{{ type }}" value="{{ value }}" {% if required %}required{% endif %} {% if step is not none %}step="{{ step }}"{% endif %} {% if min is not none %}min="{{ min }}"{% endif %} {% if max is not none %}max="{{ max }}"{% endif %}></label>
 {%- endmacro %}
-{% macro select(name, label, rows, key='id', display='full_name') -%}
-<label class="form-label d-block">{{ label }}<select class="form-select" name="{{ name }}" required><option value="">Choose…</option>{% for row in rows %}<option value="{{ row[key] }}">{{ row[display] }}</option>{% endfor %}</select></label>
+{% macro select(name, label, rows, key='id', display='full_name', selected=none) -%}
+<label class="form-label d-block">{{ label }}<select class="form-select" name="{{ name }}" required><option value="">Choose…</option>{% for row in rows %}<option value="{{ row[key] }}"{% if selected is not none and row[key]|string == selected|string %} selected{% endif %}>{{ row[display] }}</option>{% endfor %}</select></label>
 {%- endmacro %}
 {% macro area(name, label, value='') -%}
 <label class="form-label d-block">{{ label }}<textarea class="form-control" name="{{ name }}" rows="3" required>{{ value }}</textarea></label>

@@ -6,7 +6,39 @@
 <div class="container-fluid py-3"><div class="d-flex justify-content-between mb-4"><div><h1 class="h3">HR management</h1><p class="text-muted">Employment, attendance, leave approvals and payroll.</p></div><a class="btn btn-outline-primary align-self-start" href="{{ url_for('hr.index') }}">My HR</a></div>
 {% if overdue %}<div class="alert alert-warning"><strong>Appointment-order delivery needs attention.</strong>{% for employee in overdue %}<div>{{ employee.full_name }} · Joined {{ employee.joined_on }}</div>{% endfor %}</div>{% endif %}
 {% if permissions.hr_manage %}
-{% call section('1. Establishment details') %}{{ f.start('establishment') }}{{ f.select('branch_id','Existing branch',branches,display='branch_name') }}{{ f.input('employer_name','Legal employer name') }}{{ f.area('address','Establishment address') }}{{ f.area('employer_address','Employer address') }}{{ f.input('registration_number','Shops & Establishments registration number') }}{{ f.input('signatory','Authorized signatory') }}{{ f.finish() }}{% endcall %}
+<details class="card mb-3" id="establishment-details" open>
+  <summary class="card-header fw-semibold">1. Establishment details</summary>
+  <div class="card-body">
+    {% if establishments %}
+    <h2 class="h6">Saved establishments</h2>
+    <div class="table-responsive">
+      <table class="table align-middle">
+        <thead><tr><th>Branch</th><th>Legal employer</th><th>Registration number</th><th>Authorized signatory</th><th></th></tr></thead>
+        <tbody>{% for establishment in establishments %}<tr>
+          <td>{{ establishment.branch_name }}</td><td>{{ establishment.employer_name }}</td>
+          <td>{{ establishment.registration_number }}</td><td>{{ establishment.signatory }}</td>
+          <td><a class="btn btn-sm btn-outline-primary" href="{{ url_for('hr.manage',establishment_branch_id=establishment.branch_id,_anchor='establishment-details') }}">Edit</a></td>
+        </tr>{% endfor %}</tbody>
+      </table>
+    </div>
+    {% else %}<p class="text-muted">No establishment details saved yet.</p>{% endif %}
+    <form method="get" action="{{ url_for('hr.manage') }}#establishment-details" class="mb-3">
+      {{ f.select('establishment_branch_id','Existing branch',establishment_branches,display='branch_name',selected=selected_establishment_branch.id if selected_establishment_branch else none) }}
+      <button class="btn btn-outline-primary" type="submit">Load branch details</button>
+    </form>
+    {% if selected_establishment_branch %}
+    <h2 class="h6">{{ 'Edit saved details' if selected_establishment else 'Add establishment details' }}: {{ selected_establishment_branch.branch_name }}</h2>
+    {{ f.start('establishment') }}
+    <input type="hidden" name="branch_id" value="{{ selected_establishment_branch.id }}">
+    {{ f.input('employer_name','Legal employer name',value=selected_establishment.get('employer_name','')) }}
+    {{ f.area('address','Establishment address',selected_establishment.get('address','')) }}
+    {{ f.area('employer_address','Employer address',selected_establishment.get('employer_address','')) }}
+    {{ f.input('registration_number','Shops & Establishments registration number',value=selected_establishment.get('registration_number','')) }}
+    {{ f.input('signatory','Authorized signatory',value=selected_establishment.get('signatory','')) }}
+    {{ f.finish('Save establishment details') }}
+    {% else %}<p class="text-muted">Select a branch and load its details to add or edit an establishment.</p>{% endif %}
+  </div>
+</details>
 {% call section('2. Leave policy') %}<p>Create the first policy before adding employees. Later versions must take effect in the future.</p>{% for policy in policies %}<p>{{ policy.policy_name }} · From {{ policy.effective_from }} · SL/CL {{ policy.slcl_days }} days · Carry-forward {{ policy.carry_days }} days</p>{% endfor %}{{ f.start('policy') }}{{ f.input('policy_name','Policy name') }}{{ f.input('effective_from','Effective from','date') }}<div class="row"><div class="col">{{ f.input('slcl_days','Combined sick / casual days per service year','number',12,min=12,max=365) }}</div><div class="col">{{ f.input('carry_days','Normal earned-leave carry-forward limit','number',45,min=45,max=365) }}</div></div>{{ f.area('terms','Policy terms, including applicable contractual benefits') }}<p class="small text-muted">Adult earned leave: 1 day per 20 days worked. Eligible menstrual leave: 1 paid day per month, with no carry-forward.</p>{{ f.finish('Create policy version') }}{% endcall %}
 {% call section('3. Add employee from an existing staff account') %}{{ f.start('employee') }}{{ f.select('user_id','Existing staff account',accounts) }}{{ f.input('employee_number','Employee / employment register number') }}{{ f.input('joined_on','Joining date','date') }}{{ f.input('birth_date','Date of birth','date') }}<div class="row"><div class="col"><label class="form-label d-block">Gender<select class="form-select" name="gender"><option value="female">Female</option><option value="male">Male</option><option value="other">Other</option></select></label></div><div class="col"><label class="form-label d-block">Employment category<select class="form-select" name="employment_type"><option>permanent</option><option>contract</option><option>outsourced</option></select></label></div></div>{{ f.area('postal_address','Postal address') }}{{ f.area('permanent_address','Permanent address') }}{{ f.input('parent_name','Father / spouse name') }}{{ f.terms_fields(branches) }}{{ f.finish('Add employee') }}{% endcall %}
 {% call section('Employment changes and employee exit') %}<h2 class="h6">Future employment terms</h2>{{ f.start('terms') }}{{ f.select('user_id','Employee',staff) }}{{ f.terms_fields(branches,true,today) }}{{ f.finish('Add future terms') }}<hr><h2 class="h6">Record leaving date</h2>{{ f.start('exit') }}{{ f.select('user_id','Employee',staff) }}{{ f.input('left_on','Last employment date','date') }}{{ f.area('reason','Exit reason and settlement notes') }}{{ f.finish('Record exit') }}{% endcall %}

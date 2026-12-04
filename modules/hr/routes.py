@@ -61,16 +61,22 @@ def require(permission):
 def mutation(function):
     @wraps(function)
     def wrapped(*args, **kwargs):
+        saved = False
         try:
             with hr.transaction(g.hr_conn):
                 function(*args, **kwargs)
             flash('Saved successfully.', 'success')
+            saved = True
         except (ValueError, KeyError, TypeError) as exc:
             flash(str(exc) if isinstance(exc, ValueError) else 'Please complete all required fields.', 'danger')
         except (sqlite3.IntegrityError, MySQLIntegrityError):
             flash('This record already exists or conflicts with another record. Review the existing entry.', 'danger')
         # Database failures propagate and roll back; never expose SQL/credentials.
-        return redirect(url_for('hr.manage' if request.form.get('return_to') == 'manage' else 'hr.index'), code=303)
+        destination = 'hr.manage' if request.form.get('return_to') == 'manage' else 'hr.index'
+        if saved and destination == 'hr.manage' and request.endpoint == 'hr.action' and kwargs.get('action') == 'establishment':
+            return redirect(url_for(destination, establishment_branch_id=request.form['branch_id'],
+                                    _anchor='establishment-details'), code=303)
+        return redirect(url_for(destination), code=303)
     return wrapped
 
 
@@ -120,9 +126,28 @@ def manage():
         abort(403)
     conn, tenant = g.hr_conn, g.hr_tenant
     staff, accounts, branches, policies, leaves, slips, batches, docs = choices(), [], [], [], [], [], [], []
+    establishments, establishment_branches = [], []
+    selected_establishment, selected_establishment_branch = {}, None
     if g.hr_permissions['hr_manage']:
         accounts = conn.execute('SELECT id,full_name FROM users WHERE institute_id=? AND is_active=1 ORDER BY full_name', (tenant,)).fetchall()
         branches = conn.execute('SELECT id,branch_name FROM branches WHERE institute_id=? AND is_active=1 ORDER BY branch_name', (tenant,)).fetchall()
+        establishment_branches = conn.execute('SELECT id,branch_name FROM branches WHERE institute_id=? ORDER BY branch_name', (tenant,)).fetchall()
+        establishments = [dict(r) for r in conn.execute('''SELECT e.*,b.branch_name FROM hr_establishments e
+            JOIN branches b ON b.id=e.branch_id AND b.institute_id=e.institute_id
+            WHERE e.institute_id=? ORDER BY b.branch_name''', (tenant,)).fetchall()]
+        selected_id = request.args.get('establishment_branch_id')
+        if selected_id is not None:
+            try:
+                selected_id = int(selected_id)
+            except ValueError:
+                abort(400)
+            selected_establishment_branch = next((b for b in establishment_branches if b['id']==selected_id), None)
+            if selected_establishment_branch is None:
+                abort(404)
+        elif len(establishments)==1:
+            selected_id = establishments[0]['branch_id']
+            selected_establishment_branch = next((b for b in establishment_branches if b['id']==selected_id), None)
+        selected_establishment = next((e for e in establishments if e['branch_id']==selected_id), {})
         policies = conn.execute('SELECT * FROM hr_policies WHERE institute_id=? ORDER BY effective_from DESC', (tenant,)).fetchall()
         docs = conn.execute('''SELECT d.id,d.user_id,d.document_type,d.created_at,d.delivered_at,d.acknowledged_at,u.full_name
             FROM hr_documents d JOIN users u ON u.institute_id=d.institute_id AND u.id=d.user_id
@@ -154,7 +179,9 @@ def manage():
             (tenant, str(hr.today()-timedelta(days=30)))).fetchall()
     return render_template('hr/manage.html', staff=staff, accounts=accounts, branches=branches, policies=policies,
         leaves=leaves, slips=slips, batches=batches, documents=docs, permissions=g.hr_permissions, today=str(hr.today()),
-        default_month=hr.today().strftime('%Y-%m'), coverage=coverage, overdue=overdue)
+        default_month=hr.today().strftime('%Y-%m'), coverage=coverage, overdue=overdue,
+        establishments=establishments, establishment_branches=establishment_branches,
+        selected_establishment=selected_establishment, selected_establishment_branch=selected_establishment_branch)
 
 
 @hr_bp.post('/leave')

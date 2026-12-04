@@ -1,0 +1,15 @@
+steps:
+  - id: build-establishment-view
+    name: gcr.io/cloud-builders/docker
+    args: [build, --file, deploy/releases/Dockerfile.hr-establishment, --build-arg, 'BASE_IMAGE=${_BASE_IMAGE}', --tag, '${_IMAGE}', .]
+  - id: verify-establishment-and-hr
+    name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        docker run --rm --user root --entrypoint sh -e APP_ENV=testing -e SECRET_KEY=cloud-build-hr-establishment-only -e PYTHONPATH=/app '${_IMAGE}' -c 'pip install --no-cache-dir pytest pypdf && python -m pytest tests/test_hr_establishments.py tests/test_hr_module.py -q -p no:cacheprovider --disable-warnings'
+images: ['${_IMAGE}']
+options:
+  logging: CLOUD_LOGGING_ONLY
+timeout: 1200s
