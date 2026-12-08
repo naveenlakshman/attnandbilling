@@ -7,3 +7,4 @@ RUN python /tmp/apply_exam_improvement_overlay.py
 USER appuser
 COPY --chown=appuser:appuser services/final_exam_improvement.py /app/services/final_exam_improvement.py
 COPY --chown=appuser:appuser tests/test_final_exam_improvement.py /app/tests/test_final_exam_improvement.py
+COPY --chown=appuser:appuser scripts/test_final_exam_reschedule_modal.py /app/scripts/test_final_exam_reschedule_modal.py
