@@ -151,6 +151,21 @@
               <a href="{{ url_for('certificates.student_certificate_view', cert_id=certificate.id) }}" class="btn btn-success" target="_blank">View Certificate</a>
             </div>
           </div>
+        {% elif application and application.status == 'APPROVED' and not current_attempt %}
+          <div class="alert alert-info mt-3 mb-0">
+            {% if exam_unlocked %}
+              <div class="unlock-action"><span>Your exam is approved and ready to take. Previous results remain in your exam history.</span>
+                <a class="btn btn-success" href="{{ url_for('exams.take_final_exam', application_id=application.id) }}">Take Final Exam</a></div>
+            {% elif application.requested_exam_date > today %}
+              Your exam is approved and scheduled for {{ application.requested_exam_date }}.
+            {% else %}
+              Your approved exam window has ended. Please contact the admin to reschedule.
+            {% endif %}
+          </div>
+        {% elif current_attempt and not exam_pass %}
+          <div class="alert alert-warning mt-3 mb-0">Your latest score is {{ current_attempt.score_percent }}%. Contact your admin to request an improvement exam.
+            <a href="{{ url_for('exams.final_exam_result', application_id=application.id) }}">View result</a>
+          </div>
         {% elif exam_pass %}
           <div class="alert alert-success mt-3 mb-0">
             <div class="unlock-action">
@@ -189,6 +204,18 @@
         {% endif %}
       </div>
     </div>
+
+    {% if exam_history %}
+      <div class="exam-card"><div class="exam-card-header">Exam history</div><div class="exam-card-body">
+        <div class="table-responsive"><table class="table">
+          <thead><tr><th>Scheduled date</th><th>Status / Score</th><th>Result</th></tr></thead>
+          <tbody>{% for entry in exam_history %}<tr><td>{{ entry.requested_exam_date }}</td>
+            <td>{% if entry.score_percent is not none %}{{ entry.score_percent }}%{% else %}{{ entry.status }}{% endif %}</td>
+            <td>{% if entry.score_percent is not none %}<a href="{{ url_for('exams.final_exam_result', application_id=entry.id) }}">View result</a>{% else %}Not submitted{% endif %}</td>
+          </tr>{% endfor %}</tbody>
+        </table></div>
+      </div></div>
+    {% endif %}
 
     {% if checks.all_passed and (not application or application.status == 'REJECTED') and not exam_pass and not certificate %}
       <div class="exam-card">

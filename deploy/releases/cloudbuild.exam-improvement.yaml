@@ -1,0 +1,15 @@
+steps:
+  - id: build-exam-improvement
+    name: gcr.io/cloud-builders/docker
+    args: [build, --file, deploy/releases/Dockerfile.exam-improvement, --build-arg, 'BASE_IMAGE=${_BASE_IMAGE}', --tag, '${_IMAGE}', .]
+  - id: verify-exam-improvement
+    name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        docker run --rm --user root --entrypoint sh -e APP_ENV=testing -e SECRET_KEY=cloud-build-exam-only -e PYTHONPATH=/app '${_IMAGE}' -c 'pip install --no-cache-dir pytest && python -m pytest tests/test_final_exam_improvement.py -q -p no:cacheprovider --disable-warnings && python scripts/test_final_exam_reschedule_modal.py'
+images: ['${_IMAGE}']
+options:
+  logging: CLOUD_LOGGING_ONLY
+timeout: 1200s

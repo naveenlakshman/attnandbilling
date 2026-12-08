@@ -2,10 +2,11 @@ import random
 import json
 from datetime import date, datetime, timedelta
 
-from flask import flash, redirect, render_template, request, session, url_for
+from flask import abort, flash, redirect, render_template, request, session, url_for
 
 from db import get_conn, log_activity
-from modules.core.utils import lms_content_manager_required
+from modules.core.utils import admin_required, lms_content_manager_required
+from services.final_exam_improvement import allow_improvement, exam_history
 from services.tenant_context import get_current_institute_id
 from . import exams_bp
 
@@ -418,10 +419,11 @@ def _latest_final_exam_application(cur, student_id, program_id):
             FROM lms_final_exam_applications
             WHERE student_id = ?
               AND course_id = ?
+              AND institute_id = ?
             ORDER BY applied_on DESC, id DESC
             LIMIT 1
         """,
-        (student_id, program_id),
+        (student_id, program_id, get_current_institute_id(default=1)),
     ).fetchone()
 
 
@@ -442,7 +444,7 @@ def _get_final_exam_application(cur, application_id):
             JOIN students s ON s.id = app.student_id
             LEFT JOIN lms_programs lp ON lp.id = app.course_id
             LEFT JOIN courses c ON c.id = lp.course_id
-            WHERE app.id = ? AND s.institute_id = ?
+            WHERE app.id = ? AND s.institute_id = ? AND app.institute_id = s.institute_id
         """,
         (application_id, current_inst),
     ).fetchone()
@@ -460,8 +462,9 @@ def _get_student_final_exam_application(cur, application_id, student_id):
             LEFT JOIN courses c ON c.id = lp.course_id
             WHERE app.id = ?
               AND app.student_id = ?
+              AND app.institute_id = ?
         """,
-        (application_id, student_id),
+        (application_id, student_id, get_current_institute_id(default=1)),
     ).fetchone()
 
 
@@ -472,8 +475,9 @@ def _get_final_exam_attempt(cur, application_id, student_id):
             FROM lms_final_exam_attempts
             WHERE application_id = ?
               AND student_id = ?
+              AND institute_id = ?
         """,
-        (application_id, student_id),
+        (application_id, student_id, get_current_institute_id(default=1)),
     ).fetchone()
 
 
@@ -1183,6 +1187,7 @@ def final_exam_apply():
             cur.execute(
                 """
                     INSERT INTO lms_final_exam_applications (
+                        institute_id,
                         student_id,
                         course_id,
                         verified_name,
@@ -1191,9 +1196,10 @@ def final_exam_apply():
                         requested_exam_date,
                         status,
                         applied_on
-                    ) VALUES (?, ?, ?, ?, ?, ?, 'PENDING', ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', ?)
                 """,
                 (
+                    get_current_institute_id(default=1),
                     student_id,
                     program_id,
                     verified_name,
@@ -1218,6 +1224,8 @@ def final_exam_apply():
         application = None
         exam_pass = None
         certificate = None
+        history = []
+        current_attempt = None
         if selected_program_id:
             selected_program = next(
                 (program for program in programs if program["id"] == selected_program_id),
@@ -1225,6 +1233,9 @@ def final_exam_apply():
             )
             checks = _final_exam_checks(cur, student_id, selected_program_id)
             application = _latest_final_exam_application(cur, student_id, selected_program_id)
+            history = exam_history(cur, get_current_institute_id(default=1), student_id, selected_program_id)
+            if application:
+                current_attempt = _get_final_exam_attempt(cur, application['id'], student_id)
 
             # Check if they already passed the exam
             settings_row = cur.execute("SELECT default_pass_percentage FROM certificate_settings WHERE id = 1").fetchone()
@@ -1260,6 +1271,9 @@ def final_exam_apply():
             application=application,
             exam_pass=exam_pass,
             certificate=certificate,
+            exam_history=history,
+            current_attempt=current_attempt,
+            exam_unlocked=_is_final_exam_unlocked(application),
             today=date.today().isoformat(),
         )
     finally:
@@ -1582,6 +1596,7 @@ def submit_final_exam():
             cur.execute(
                 """
                     INSERT INTO lms_final_exam_attempts (
+                        institute_id,
                         application_id,
                         student_id,
                         course_id,
@@ -1592,9 +1607,10 @@ def submit_final_exam():
                         total_questions,
                         score_percent,
                         submitted_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
                 """,
                 (
+                    get_current_institute_id(default=1),
                     application_id,
                     session["student_id"],
                     course_id,
@@ -1943,6 +1959,7 @@ def admin_final_exam_result(application_id):
         submitted_answers = json.loads(attempt["submitted_answers_json"] or "{}")
         correct_answers = json.loads(attempt["correct_answers_json"] or "{}")
         review_items = _build_mock_review_items(cur, question_ids, submitted_answers, correct_answers)
+        history = exam_history(cur, get_current_institute_id(default=1), application['student_id'], application['course_id'])
     finally:
         conn.close()
 
@@ -1955,7 +1972,30 @@ def admin_final_exam_result(application_id):
         details=details,
         existing_cert=existing_cert,
         review_items=review_items,
+        exam_history=history,
+        pending_exam=next((row for row in history if row['score_percent'] is None and row['status'] in ('PENDING','APPROVED')), None),
+        today=date.today().isoformat(),
     )
+
+
+@exams_bp.route('/lms_admin/final-exam/applications/<int:application_id>/improvement', methods=['POST'])
+@admin_required
+def approve_improvement_exam(application_id):
+    conn = get_conn()
+    try:
+        try:
+            ident = allow_improvement(conn, get_current_institute_id(default=1), session['user_id'],
+                                      application_id, request.form.get('requested_exam_date', ''),
+                                      request.form.get('reason', ''))
+        except PermissionError:
+            abort(403)
+        except ValueError as exc:
+            flash(str(exc), 'warning')
+        else:
+            flash(f'Improvement exam approved (application #{ident}). The student can take it on the scheduled date. Previous results are preserved.', 'success')
+    finally:
+        conn.close()
+    return redirect(url_for('exams.admin_final_exam_result', application_id=application_id))
 
 
 @exams_bp.route("/lms_admin/final-exam/applications/<int:application_id>/generate-certificate", methods=["POST"])

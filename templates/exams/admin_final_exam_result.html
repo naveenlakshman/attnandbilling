@@ -172,6 +172,39 @@
     </div>
   </div>
 
+  <div class="info-card">
+    <div class="card-header-custom">Improvement Exam</div>
+    <div class="card-body-custom">
+      <p>Approve another attempt to improve this student's score. Previous scores and answers remain available. The best passing score continues to count toward certificate eligibility.</p>
+      {% if existing_cert %}
+        <p class="text-muted">A certificate has already been issued. Review the certificate before approving another exam.</p>
+      {% elif pending_exam %}
+        <div class="alert alert-info">Application #{{ pending_exam.id }} is {{ pending_exam.status|lower }} for {{ pending_exam.requested_exam_date }} and has not been submitted. Manage it from <a href="{{ url_for('exams.final_exam_applications') }}">Final Exam Applications</a>.</div>
+      {% elif session.get('role') == 'admin' %}
+        <form method="post" action="{{ url_for('exams.approve_improvement_exam', application_id=application.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <label for="improvementDate" class="form-label">Improvement exam date</label>
+          <input id="improvementDate" class="form-control mb-3" type="date" name="requested_exam_date" min="{{ today }}" value="{{ today }}" required>
+          <label for="improvementReason" class="form-label">Approval reason</label>
+          <textarea id="improvementReason" class="form-control mb-3" name="reason" maxlength="1000" required></textarea>
+          <p class="small text-muted">The student can submit once on this date or the following grace day.</p>
+          <button type="submit" class="btn btn-primary">Allow Improvement Exam</button>
+        </form>
+      {% else %}
+        <p class="text-muted">An institute admin must approve an improvement exam.</p>
+      {% endif %}
+      <h2 class="h6 mt-4">Exam history</h2>
+      <div class="table-responsive"><table class="table">
+        <thead><tr><th>Application</th><th>Scheduled date</th><th>Status / Score</th><th>Result</th></tr></thead>
+        <tbody>{% for entry in exam_history %}<tr>
+          <td>#{{ entry.id }}</td><td>{{ entry.requested_exam_date }}</td>
+          <td>{% if entry.score_percent is not none %}{{ entry.score_percent }}%{% else %}{{ entry.status }}{% endif %}</td>
+          <td>{% if entry.score_percent is not none %}<a href="{{ url_for('exams.admin_final_exam_result', application_id=entry.id) }}">View result</a>{% else %}Not submitted{% endif %}</td>
+        </tr>{% endfor %}</tbody>
+      </table></div>
+    </div>
+  </div>
+
   <!-- Eligibility Checklist Card -->
   <div class="info-card">
     <div class="card-header-custom">Certificate Eligibility Checklist</div>
