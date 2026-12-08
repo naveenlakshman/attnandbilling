@@ -20,7 +20,7 @@ def database(tmp_path):
     c=connect()
     c.executescript("""
         CREATE TABLE users(id INTEGER PRIMARY KEY,institute_id INTEGER,role TEXT,is_active INTEGER);
-        CREATE TABLE students(id INTEGER PRIMARY KEY,institute_id INTEGER,student_code TEXT,full_name TEXT,phone TEXT,date_of_birth TEXT);
+        CREATE TABLE students(id INTEGER PRIMARY KEY,institute_id INTEGER,student_code TEXT,full_name TEXT,phone TEXT,date_of_birth TEXT,branch_id INTEGER);
         CREATE TABLE courses(id INTEGER PRIMARY KEY,institute_id INTEGER,course_name TEXT);
         CREATE TABLE lms_programs(id INTEGER PRIMARY KEY,institute_id INTEGER,course_id INTEGER,program_name TEXT);
         CREATE TABLE certificates(id INTEGER PRIMARY KEY,institute_id INTEGER,student_id INTEGER,course_id INTEGER,status TEXT,certificate_number TEXT);
@@ -29,7 +29,7 @@ def database(tmp_path):
         CREATE TABLE lms_final_exam_attempts(id INTEGER PRIMARY KEY,application_id INTEGER UNIQUE,institute_id INTEGER,student_id INTEGER,course_id INTEGER,score_percent REAL,correct_count INTEGER,total_questions INTEGER,question_ids_json TEXT,submitted_answers_json TEXT,correct_answers_json TEXT,submitted_at TEXT);
         CREATE TABLE activity_logs(id INTEGER PRIMARY KEY,institute_id INTEGER,user_id INTEGER,branch_id INTEGER,action_type TEXT,module_name TEXT,record_id INTEGER,description TEXT,created_at TEXT);
         INSERT INTO users VALUES(1,7,'admin',1),(2,7,'staff',1),(3,8,'admin',1),(4,7,'admin',0);
-        INSERT INTO students VALUES(10,7,'1516687','Test Student','555','2000-01-01'),(20,8,'OTHER','Other Student','555','2000-01-01');
+        INSERT INTO students VALUES(10,7,'1516687','Test Student','555','2000-01-01',1),(20,8,'OTHER','Other Student','555','2000-01-01',2);
         INSERT INTO courses VALUES(1,7,'Course'),(2,8,'Foreign Course');
         INSERT INTO lms_programs VALUES(1,7,1,'Program'),(2,8,2,'Foreign Program');
         INSERT INTO certificate_settings VALUES(1,50);
@@ -110,6 +110,8 @@ def web(database,monkeypatch):
     app.jinja_env.globals['csrf_token']=lambda:'test-token'
     app.jinja_env.filters['format_ist_datetime']=str
     monkeypatch.setattr(routes,'get_conn',database)
+    if hasattr(routes,'requires_staff_grading'):
+        monkeypatch.setattr(routes,'requires_staff_grading',lambda *args:False)
     monkeypatch.setattr(routes,'get_current_institute_id',lambda default=1:7)
     monkeypatch.setattr(routes,'_build_mock_review_items',lambda *args:[])
     from modules.certificates.services import EligibilityService
@@ -135,7 +137,7 @@ def test_admin_workflow_and_staff_denial(web,database):
 def test_student_can_take_improvement_and_keeps_old_result(web,database,monkeypatch):
     _,client,routes=web
     c=database(); ident=approve(c); c.close()
-    monkeypatch.setattr(routes,'_student_required_redirect',lambda:None)
+    monkeypatch.setattr(routes,'_student_required_redirect',lambda **kwargs:None)
     monkeypatch.setattr(routes,'_get_student_programs',lambda *args:[dict(id=1,course_id=1,program_name='Program')])
     monkeypatch.setattr(routes,'_final_exam_checks',lambda *args:dict(all_passed=True,syllabus=dict(passed=True,completed=1,total=1),assignments=dict(passed=True,submitted=1,total=1),dues=dict(passed=True,balance=0),profile=dict(passed=True,score=100)))
     with client.session_transaction() as s:s.clear();s.update(student_id=10,institute_id=7)
@@ -151,7 +153,7 @@ def test_student_can_take_improvement_and_keeps_old_result(web,database,monkeypa
 def test_improvement_submission_is_single_use_and_preserves_previous_score(web,database,monkeypatch):
     _,client,routes=web
     c=database(); ident=approve(c); c.close()
-    monkeypatch.setattr(routes,'_student_required_redirect',lambda:None)
+    monkeypatch.setattr(routes,'_student_required_redirect',lambda **kwargs:None)
     with client.session_transaction() as s:
         s.clear();s.update(student_id=10,institute_id=7,final_exam_answers=dict(
             application_id=ident,course_id=1,question_ids=[1,2],answers={'1':'A','2':'B'}))
@@ -170,7 +172,7 @@ def test_improvement_submission_is_single_use_and_preserves_previous_score(web,d
 def test_foreign_student_cannot_take_or_submit_improvement(web,database,monkeypatch):
     _,client,routes=web
     c=database(); ident=approve(c); c.close()
-    monkeypatch.setattr(routes,'_student_required_redirect',lambda:None)
+    monkeypatch.setattr(routes,'_student_required_redirect',lambda **kwargs:None)
     with client.session_transaction() as s:
         s.clear();s.update(student_id=20,institute_id=7,final_exam_answers=dict(
             application_id=ident,course_id=1,question_ids=[1],answers={'1':'A'}))

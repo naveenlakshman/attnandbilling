@@ -1,8 +1,9 @@
 ARG BASE_IMAGE=asia-south1-docker.pkg.dev/global-it-edu-app/cloud-run-source-deploy/global-it-erp-production@sha256:0c4556f4f66406ab5a8ad9c7090c4d6068a3cf20d3e01562c146778b1eae57c4
 FROM ${BASE_IMAGE}
-COPY baseline.json /tmp/exam-improvement-baseline.json
-RUN python -c "import json,hashlib; from pathlib import Path; expected=json.loads(Path('/tmp/exam-improvement-baseline.json').read_text()); assert all(hashlib.sha256(Path('/app',name).read_text().encode()).hexdigest()==digest for name,digest in expected.items()), 'Production exam source differs from reviewed baseline'"
-COPY --chown=appuser:appuser modules/exams/routes.py /app/modules/exams/routes.py
+COPY deploy/releases/exam-improvement-overlay.json /tmp/exam-improvement-overlay.json
+COPY deploy/releases/apply_exam_improvement_overlay.py /tmp/apply_exam_improvement_overlay.py
+USER root
+RUN python /tmp/apply_exam_improvement_overlay.py
+USER appuser
 COPY --chown=appuser:appuser services/final_exam_improvement.py /app/services/final_exam_improvement.py
-COPY --chown=appuser:appuser templates/exams/admin_final_exam_result.html templates/exams/student_final_exam_apply.html /app/templates/exams/
 COPY --chown=appuser:appuser tests/test_final_exam_improvement.py /app/tests/test_final_exam_improvement.py

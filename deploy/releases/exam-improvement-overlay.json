@@ -1,0 +1,275 @@
+{
+  "templates/exams/student_final_exam_apply.html": {
+    "before_sha256": "d8c7efa4397dd4ddb273ad52566a2c60d3fd642cd269899f4faca09edc43007a",
+    "after_sha256": "491559dd396660cb5c53fad5b5e3f4609e5525e0766fd3e37141dcb9cf218188",
+    "edits": [
+      {
+        "start": 191,
+        "end": 191,
+        "lines": [
+          "        {% elif application and application.status == 'APPROVED' and not current_attempt %}\n",
+          "          <div class=\"alert alert-info mt-3 mb-0\">\n",
+          "            {% if exam_unlocked %}\n",
+          "              <div class=\"unlock-action\"><span>Your exam is approved and ready to take. Previous results remain in your exam history.</span>\n",
+          "                <a class=\"btn btn-success\" href=\"{{ url_for('exams.take_final_exam', application_id=application.id) }}\">Take Final Exam</a></div>\n",
+          "            {% elif application.requested_exam_date > today %}\n",
+          "              Your exam is approved and scheduled for {{ application.requested_exam_date }}.\n",
+          "            {% else %}\n",
+          "              Your approved exam window has ended. Please contact the admin to reschedule.\n",
+          "            {% endif %}\n",
+          "          </div>\n"
+        ]
+      },
+      {
+        "start": 209,
+        "end": 209,
+        "lines": [
+          "          </div>\n",
+          "        {% elif current_attempt and not exam_pass %}\n",
+          "          <div class=\"alert alert-warning mt-3 mb-0\">Your latest score is {{ current_attempt.score_percent }}%. Contact your admin to request an improvement exam.\n",
+          "            <a href=\"{{ url_for('exams.final_exam_result', application_id=application.id) }}\">View result</a>\n"
+        ]
+      },
+      {
+        "start": 280,
+        "end": 280,
+        "lines": [
+          "    {% if exam_history %}\n",
+          "      <div class=\"exam-card\"><div class=\"exam-card-header\">Exam history</div><div class=\"exam-card-body\">\n",
+          "        <div class=\"table-responsive\"><table class=\"table\">\n",
+          "          <thead><tr><th>Scheduled date</th><th>Status / Score</th><th>Result</th></tr></thead>\n",
+          "          <tbody>{% for entry in exam_history %}<tr><td>{{ entry.requested_exam_date }}</td>\n",
+          "            <td>{% if entry.score_percent is not none %}{{ entry.score_percent }}%{% else %}{{ entry.status }}{% endif %}</td>\n",
+          "            <td>{% if entry.score_percent is not none %}<a href=\"{{ url_for('exams.final_exam_result', application_id=entry.id) }}\">View result</a>{% else %}Not submitted{% endif %}</td>\n",
+          "          </tr>{% endfor %}</tbody>\n",
+          "        </table></div>\n",
+          "      </div></div>\n",
+          "    {% endif %}\n",
+          "\n"
+        ]
+      }
+    ]
+  },
+  "templates/exams/admin_final_exam_result.html": {
+    "before_sha256": "9d771c76e83a94cac780bed17e031eefff37030d899eeae2e969cae32bf23a4c",
+    "after_sha256": "6fed099fe7788fb7eeae3f2b29fa5e87174a6df236882cc1456d83243c285b8a",
+    "edits": [
+      {
+        "start": 174,
+        "end": 174,
+        "lines": [
+          "  <div class=\"info-card\">\n",
+          "    <div class=\"card-header-custom\">Improvement Exam</div>\n",
+          "    <div class=\"card-body-custom\">\n",
+          "      <p>Approve another attempt to improve this student's score. Previous scores and answers remain available. Existing certificate eligibility and staff grading rules continue to apply.</p>\n",
+          "      {% if existing_cert %}\n",
+          "        <p class=\"text-muted\">A certificate has already been issued. Review the certificate before approving another exam.</p>\n",
+          "      {% elif pending_exam %}\n",
+          "        <div class=\"alert alert-info\">Application #{{ pending_exam.id }} is {{ pending_exam.status|lower }} for {{ pending_exam.requested_exam_date }} and has not been submitted. Manage it from <a href=\"{{ url_for('exams.final_exam_applications') }}\">Final Exam Applications</a>.</div>\n",
+          "      {% elif session.get('role') == 'admin' %}\n",
+          "        <form method=\"post\" action=\"{{ url_for('exams.approve_improvement_exam', application_id=application.id) }}\">\n",
+          "          <input type=\"hidden\" name=\"csrf_token\" value=\"{{ csrf_token() }}\">\n",
+          "          <label for=\"improvementDate\" class=\"form-label\">Improvement exam date</label>\n",
+          "          <input id=\"improvementDate\" class=\"form-control mb-3\" type=\"date\" name=\"requested_exam_date\" min=\"{{ today }}\" value=\"{{ today }}\" required>\n",
+          "          <label for=\"improvementReason\" class=\"form-label\">Approval reason</label>\n",
+          "          <textarea id=\"improvementReason\" class=\"form-control mb-3\" name=\"reason\" maxlength=\"1000\" required></textarea>\n",
+          "          <p class=\"small text-muted\">The student can submit once on this date or the following grace day.</p>\n",
+          "          <button type=\"submit\" class=\"btn btn-primary\">Allow Improvement Exam</button>\n",
+          "        </form>\n",
+          "      {% else %}\n",
+          "        <p class=\"text-muted\">An institute admin must approve an improvement exam.</p>\n",
+          "      {% endif %}\n",
+          "      <h2 class=\"h6 mt-4\">Exam history</h2>\n",
+          "      <div class=\"table-responsive\"><table class=\"table\">\n",
+          "        <thead><tr><th>Application</th><th>Scheduled date</th><th>Status / Score</th><th>Result</th></tr></thead>\n",
+          "        <tbody>{% for entry in exam_history %}<tr>\n",
+          "          <td>#{{ entry.id }}</td><td>{{ entry.requested_exam_date }}</td>\n",
+          "          <td>{% if entry.score_percent is not none %}{{ entry.score_percent }}%{% else %}{{ entry.status }}{% endif %}</td>\n",
+          "          <td>{% if entry.score_percent is not none %}<a href=\"{{ url_for('exams.admin_final_exam_result', application_id=entry.id) }}\">View result</a>{% else %}Not submitted{% endif %}</td>\n",
+          "        </tr>{% endfor %}</tbody>\n",
+          "      </table></div>\n",
+          "    </div>\n",
+          "  </div>\n"
+        ]
+      }
+    ]
+  },
+  "modules/exams/routes.py": {
+    "before_sha256": "73bab8f7952706247ba50896a19e2a6ed9a11f5fd7978dea42cec0d337511f9f",
+    "after_sha256": "e396357a36a05132c23fafda06613c89e4f651f48a9ffa0f35993bf5c5bfedf6",
+    "edits": [
+      {
+        "start": 4,
+        "end": 5,
+        "lines": [
+          "from flask import abort, current_app, flash, redirect, render_template, request, send_file, session, url_for\n"
+        ]
+      },
+      {
+        "start": 15,
+        "end": 15,
+        "lines": [
+          "from services.final_exam_improvement import allow_improvement, exam_history\n"
+        ]
+      },
+      {
+        "start": 508,
+        "end": 508,
+        "lines": [
+          "              AND institute_id = ?\n"
+        ]
+      },
+      {
+        "start": 511,
+        "end": 512,
+        "lines": [
+          "        (student_id, program_id, get_current_institute_id(default=1)),\n"
+        ]
+      },
+      {
+        "start": 533,
+        "end": 534,
+        "lines": [
+          "            WHERE app.id = ? AND s.institute_id = ? AND app.institute_id = s.institute_id\n"
+        ]
+      },
+      {
+        "start": 551,
+        "end": 551,
+        "lines": [
+          "              AND app.institute_id = ?\n"
+        ]
+      },
+      {
+        "start": 552,
+        "end": 553,
+        "lines": [
+          "        (application_id, student_id, get_current_institute_id(default=1)),\n"
+        ]
+      },
+      {
+        "start": 563,
+        "end": 563,
+        "lines": [
+          "              AND institute_id = ?\n"
+        ]
+      },
+      {
+        "start": 564,
+        "end": 565,
+        "lines": [
+          "        (application_id, student_id, get_current_institute_id(default=1)),\n"
+        ]
+      },
+      {
+        "start": 1274,
+        "end": 1274,
+        "lines": [
+          "                        institute_id,\n"
+        ]
+      },
+      {
+        "start": 1282,
+        "end": 1283,
+        "lines": [
+          "                    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', ?)\n"
+        ]
+      },
+      {
+        "start": 1285,
+        "end": 1285,
+        "lines": [
+          "                    get_current_institute_id(default=1),\n"
+        ]
+      },
+      {
+        "start": 1313,
+        "end": 1313,
+        "lines": [
+          "        history = []\n",
+          "        current_attempt = None\n"
+        ]
+      },
+      {
+        "start": 1320,
+        "end": 1320,
+        "lines": [
+          "            history = exam_history(cur, get_current_institute_id(default=1), student_id, selected_program_id)\n",
+          "            if application:\n",
+          "                current_attempt = _get_final_exam_attempt(cur, application['id'], student_id)\n"
+        ]
+      },
+      {
+        "start": 1370,
+        "end": 1370,
+        "lines": [
+          "            exam_history=history,\n",
+          "            current_attempt=current_attempt,\n"
+        ]
+      },
+      {
+        "start": 1853,
+        "end": 1853,
+        "lines": [
+          "                        institute_id,\n"
+        ]
+      },
+      {
+        "start": 1863,
+        "end": 1864,
+        "lines": [
+          "                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))\n"
+        ]
+      },
+      {
+        "start": 1866,
+        "end": 1866,
+        "lines": [
+          "                    get_current_institute_id(default=1),\n"
+        ]
+      },
+      {
+        "start": 2220,
+        "end": 2220,
+        "lines": [
+          "        history = exam_history(cur, get_current_institute_id(default=1), application['student_id'], application['course_id'])\n"
+        ]
+      },
+      {
+        "start": 2232,
+        "end": 2232,
+        "lines": [
+          "        exam_history=history,\n",
+          "        pending_exam=next((row for row in history if row['score_percent'] is None and row['status'] in ('PENDING','APPROVED')), None),\n",
+          "        today=date.today().isoformat(),\n"
+        ]
+      },
+      {
+        "start": 2236,
+        "end": 2236,
+        "lines": [
+          "\n",
+          "\n",
+          "@exams_bp.route('/lms_admin/final-exam/applications/<int:application_id>/improvement', methods=['POST'])\n",
+          "@admin_required\n",
+          "def approve_improvement_exam(application_id):\n",
+          "    conn = get_conn()\n",
+          "    try:\n",
+          "        try:\n",
+          "            ident = allow_improvement(conn, get_current_institute_id(default=1), session['user_id'],\n",
+          "                                      application_id, request.form.get('requested_exam_date', ''),\n",
+          "                                      request.form.get('reason', ''))\n",
+          "        except PermissionError:\n",
+          "            abort(403)\n",
+          "        except ValueError as exc:\n",
+          "            flash(str(exc), 'warning')\n",
+          "        else:\n",
+          "            flash(f'Improvement exam approved (application #{ident}). The student can take it on the scheduled date. Previous results are preserved.', 'success')\n",
+          "    finally:\n",
+          "        conn.close()\n",
+          "    return redirect(url_for('exams.admin_final_exam_result', application_id=application_id))\n"
+        ]
+      }
+    ]
+  }
+}
